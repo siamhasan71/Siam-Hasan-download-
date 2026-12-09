@@ -64,8 +64,12 @@ export async function downloadMediaFile(
     directVideoUrl.includes('facebook') ||
     directVideoUrl.includes('fbcdn.net');
 
-  // Strategy 1: Attempt direct client-side blob fetching first (for same-origin or CORS-open URLs)
-  if (!isCORSConstrained) {
+  const isAudioFormat = resolution.format === 'mp3' || ext === 'mp3';
+  const isUpstreamPureAudio = directVideoUrl.endsWith('.mp3') || directVideoUrl.includes('/music/');
+
+  // Strategy 1: Attempt direct client-side blob fetching first ONLY for non-audio or genuine audio streams
+  // If user wants MP3 from a video stream, NEVER fetch raw video blob directly; always route to /api/download-stream for FFmpeg MP3 transcoding!
+  if (!isCORSConstrained && (!isAudioFormat || isUpstreamPureAudio)) {
     try {
       if (onProgress) onProgress(30);
       const directRes = await fetch(directVideoUrl, { mode: 'cors' });
@@ -96,8 +100,8 @@ export async function downloadMediaFile(
   }
 
   // Strategy 2: Proxy through server streaming endpoint (/api/download-stream)
-  // Fetches stream blob through same-origin proxy
-  const proxyUrl = `/api/download-stream?url=${encodeURIComponent(directVideoUrl)}&filename=${encodeURIComponent(filename)}`;
+  // Sends format and isAudio flags so server can extract genuine MP3 audio via FFmpeg
+  const proxyUrl = `/api/download-stream?url=${encodeURIComponent(directVideoUrl)}&filename=${encodeURIComponent(filename)}&format=${isAudioFormat ? 'mp3' : 'mp4'}&isAudio=${isAudioFormat}`;
 
   try {
     if (onProgress) onProgress(50);
@@ -147,6 +151,87 @@ export async function downloadMediaFile(
     return { success: true, filename };
   } catch (err: unknown) {
     console.error('All download mechanisms failed:', err);
-    throw new Error('Failed to download video file. Please check connection or source URL.');
+    throw new Error('Failed to download media file. Please check connection or source URL.');
   }
 }
+
+/**
+ * Dedicated Audio/MP3 Download Function:
+ * Extracts audio track or MP3 resolution and triggers native audio file download
+ */
+export async function downloadAudio(
+  video: VideoMetadata,
+  audioTargetUrl?: string,
+  onProgress?: (percent: number) => void
+): Promise<DownloadResult> {
+  // Find dedicated audio resolution or construct one
+  let audioRes = video.resolutions.find(
+    (r) => r.format === 'mp3' || r.resolution.toUpperCase() === 'MP3' || r.label.toLowerCase().includes('audio')
+  );
+
+  // If audioTargetUrl is a webpage URL (like tiktok.com/@...), do not use it; use the actual audioUrl or streamUrl
+  const isValidMediaStream =
+    audioTargetUrl &&
+    isValidUrl(audioTargetUrl) &&
+    !audioTargetUrl.includes('tiktok.com/@') &&
+    !audioTargetUrl.includes('facebook.com/') &&
+    !audioTargetUrl.includes('instagram.com/reel') &&
+    !audioTargetUrl.includes('instagram.com/p/');
+
+  const streamToUse =
+    (isValidMediaStream ? audioTargetUrl : '') ||
+    video.audioUrl ||
+    audioRes?.downloadUrl ||
+    video.previewVideoUrl;
+
+  const resolvedAudioRes: VideoResolution = {
+    id: audioRes?.id || `audio-${Date.now()}`,
+    label: audioRes?.label || 'Original Audio · MP3 (320kbps)',
+    resolution: 'MP3',
+    format: 'mp3',
+    size: audioRes?.size || '3.5 MB',
+    noWatermark: true,
+    downloadUrl: streamToUse,
+  };
+
+  return await downloadMediaFile(video, resolvedAudioRes, onProgress);
+}
+
+/**
+ * Dedicated Video/MP4 Download Function:
+ * Resolves requested resolution (1080p, 720p, 480p) and triggers native video file download
+ */
+export async function downloadVideo(
+  video: VideoMetadata,
+  selectedResolutionOrQuality: string | VideoResolution = '1080p',
+  onProgress?: (percent: number) => void
+): Promise<DownloadResult> {
+  let targetRes: VideoResolution | undefined;
+
+  if (typeof selectedResolutionOrQuality === 'object') {
+    targetRes = selectedResolutionOrQuality;
+  } else {
+    const qualityStr = selectedResolutionOrQuality.toLowerCase();
+    targetRes =
+      video.resolutions.find(
+        (r) => r.format !== 'mp3' && r.resolution.toLowerCase().includes(qualityStr)
+      ) ||
+      video.resolutions.find((r) => r.format !== 'mp3') ||
+      video.resolutions[0];
+  }
+
+  if (!targetRes) {
+    targetRes = {
+      id: `video-${Date.now()}`,
+      label: '1080p Full HD (Clean Stream)',
+      resolution: '1080p',
+      format: 'mp4',
+      size: 'HD Video',
+      noWatermark: true,
+      downloadUrl: video.previewVideoUrl,
+    };
+  }
+
+  return await downloadMediaFile(video, targetRes, onProgress);
+}
+
