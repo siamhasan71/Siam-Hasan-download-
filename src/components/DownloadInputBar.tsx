@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { Platform } from '../types';
 import { detectPlatform } from '../utils/detector';
-import { PLATFORM_INFO } from '../data/sampleVideos';
 
 interface DownloadInputBarProps {
   url: string;

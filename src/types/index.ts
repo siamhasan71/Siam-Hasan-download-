@@ -35,6 +35,13 @@ export interface VideoMetadata {
   resolutions: VideoResolution[];
 }
 
+export interface UserAccount {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+}
+
 export interface DownloadHistoryItem {
   id: string;
   title: string;
@@ -44,6 +51,8 @@ export interface DownloadHistoryItem {
   downloadedAt: string;
   url: string;
   duration?: string;
+  type?: 'search' | 'download';
+  savedAt?: string;
 }
 
 export interface ToastMessage {
@@ -51,3 +60,56 @@ export interface ToastMessage {
   type: 'success' | 'info' | 'error';
   message: string;
 }
+
+export type DownloadPhase =
+  | 'connecting'
+  | 'preparing'
+  | 'downloading'
+  | 'saving'
+  | 'completed'
+  | 'failed';
+
+export interface DownloadProgressInfo {
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+  speedBps: number;
+  phase: DownloadPhase;
+}
+
+export interface ActiveDownloadTask {
+  id: string;
+  title: string;
+  platform: Platform;
+  thumbnailUrl: string;
+  format: 'mp4' | 'mp3';
+  qualityLabel: string;
+  filename: string;
+  url: string;
+  duration?: string;
+  phase: DownloadPhase;
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+  speedBps: number;
+  error?: string;
+  startedAt: number;
+}
+
+export interface DownloadedFileRecord {
+  id: string;
+  title: string;
+  platform: Platform;
+  thumbnailUrl: string;
+  format: 'mp4' | 'mp3';
+  qualityLabel: string;
+  filename: string;
+  sourceUrl: string;
+  duration?: string;
+  sizeBytes: number;
+  mimeType: string;
+  savedAt: string;
+  hasLocalBlob: boolean;
+}
+
+
